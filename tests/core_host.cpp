@@ -60,6 +60,6 @@ extern "C" int run(){
  Packet life=request(20,1,10,c);life.body[0]=0;put16(life.body+3,32);put16(life.body+5,37);CHECK(client.receive(life,210));
  Packet counter=request(17,130,10,c);counter.body[0]=0;counter.body[1]=10;counter.body[2]=0;put16(counter.body+3,31);put16(counter.body+5,3);CHECK(client.receive(counter,211)&&client.life[0]==37);
  // Snapshot cursor and queues remain bounded under repeated requests/edits.
- for(unsigned n=0;n<20000;++n){h.requestSnapshot();h.tick(c,n*20+1000);CHECK(c.count<=8);Packet out;c.pop(out);CHECK(h.cursor<7+4*31+5);}
+ for(unsigned n=0;n<20000;++n){h.requestSnapshot();h.tick(c,n*20+1000);CHECK(c.count<=8);Packet out;c.pop(out);CHECK(h.cursor<7+c.seats*(35+4*c.seats+2*(Client::ExtraCount-Client::CoreExtras))+5);}
  return 0;
 }

@@ -54,6 +54,23 @@ inline Result decode(const uint8_t* p, size_t n, Packet& out) {
   return Result::Ok;
 }
 inline void put16(uint8_t* p,uint16_t v){p[0]=v;p[1]=v>>8;}
+// Message families whose sequence field carries the room session stamp and
+// whose context bytes 13-15 must match the room term (firmware mask 0x7f1fbd60).
+inline bool stampedType(uint8_t type){return type<=30&&((0x7f1fbd60u>>type)&1);}
+// Room beacons. A lobby host sends HOST_ANNOUNCE (2). A host whose room is in
+// game (Soul Dial 674f32b9 rooms are in game from creation) sends only the
+// HEARTBEAT (7, flags bit 7) with the same seats/active/owned-mask prefix and
+// body5 = mode | 0x80 when a seat is free. Neither carries the session stamp.
+inline bool roomBeacon(const Packet& p){
+  return (p.type==2||(p.type==7&&(p.flags&0x80)))&&p.body[0]>=1&&p.body[0]<=6;
+}
+// PEER_CAPS (24/flags 1), 674f32b9 layout: body0-1 device profile word (0),
+// body2 bit0 option, body3 = 10, body4 = 1, body5-6 capability bits. A native
+// host with extended counter types (>15) rejects (type 14, reason 0xf0) a
+// fresh join unless the joiner's last caps include CapExtendedCounters.
+constexpr uint16_t CapBase=0x0001,CapExtendedCounters=0x0100;
+constexpr uint16_t LibraryCaps=CapBase|CapExtendedCounters;
+constexpr uint8_t RejectCapabilities=0xf0;
 inline void put32(uint8_t* p,uint32_t v){for(unsigned i=0;i<4;++i)p[i]=v>>(8*i);}
 inline void encode(const Packet& p,uint8_t (&out)[PacketSize]) {
   out[0]=0x53;out[1]=0x44;out[2]=5;out[3]=p.type;out[4]=p.flags;
@@ -84,7 +101,7 @@ template<size_t Capacity=8> struct LobbyTable {
   static_assert(Capacity>0, "Lobby table must have capacity");
   Lobby entries[Capacity]{};
   bool observe(const Packet& p, uint8_t channel, uint32_t now) {
-    if (p.type!=2 || !p.senderId || !channel || channel>13 || p.body[0]<1 || p.body[0]>6) return false;
+    if (!roomBeacon(p) || !p.senderId || !channel || channel>13) return false;
     size_t chosen=Capacity, oldest=0;
     uint32_t age=0;
     for (size_t i=0;i<Capacity;++i) {
